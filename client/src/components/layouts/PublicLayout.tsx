@@ -1,7 +1,7 @@
 import { Outlet } from 'react-router-dom'
-import { AuthenticatedNavbar } from '@/components/layout/AuthenticatedNavbar'
-import { Footer } from '@/components/layout/Footer'
-import { PublicNavbar } from '@/components/layout/PublicNavbar'
+import { AuthenticatedNavbar } from '@/layout/AuthenticatedNavbar'
+import { Footer } from '@/layout/Footer'
+import { PublicNavbar } from '@/layout/PublicNavbar'
 import { useAuth } from '@/context/AuthContext'
 
 export function PublicLayout() {

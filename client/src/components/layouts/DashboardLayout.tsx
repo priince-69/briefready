@@ -1,6 +1,6 @@
 import { Outlet } from 'react-router-dom'
-import { AuthenticatedNavbar } from '@/components/layout/AuthenticatedNavbar'
-import { Footer } from '@/components/layout/Footer'
+import { AuthenticatedNavbar } from '@/layout/AuthenticatedNavbar'
+import { Footer } from '@/layout/Footer'
 
 export function DashboardLayout() {
   return (
