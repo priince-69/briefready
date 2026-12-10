@@ -3,6 +3,7 @@ import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
 import connectDB from "./config/database.js";
+import authRoutes from "./routes/auth.routes.js";
 
 // Load environment variables
 dotenv.config();
@@ -22,6 +23,9 @@ app.use(
 
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true }));
+
+// Authentication routes
+app.use("/api/auth", authRoutes);
 
 // Welcome route
 app.get("/", (req, res) => {
@@ -56,7 +60,6 @@ const startServer = async () => {
       console.log(`Health: http://localhost:${PORT}/api/health`);
       console.log("-----------------------------------");
     });
-
   } catch (error) {
     console.error("Failed to start server:", error);
     process.exit(1);
