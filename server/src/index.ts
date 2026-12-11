@@ -1,4 +1,4 @@
-
+import helmet from "helmet";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -12,19 +12,19 @@ dotenv.config();
 
 // Create Express application
 const app = express();
-
+app.use(helmet());
 const PORT = process.env.PORT || 5000;
 
 // Middleware
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin: process.env.CLIENT_URL || "http://localhost:3000",
     credentials: true,
   })
 );
 
 app.use(express.json({ limit: "1mb" }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
 // Authentication routes
 app.use("/api/auth", authRoutes);
@@ -49,6 +49,25 @@ app.get("/api/health", (req, res) => {
     environment: process.env.NODE_ENV || "development",
   });
 });
+
+// Centralized error-handling middleware
+app.use(
+  (
+    err: Error,
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    console.error("Server error:", err.message);
+
+    res.status(500).json({
+      success: false,
+      message: "Internal server error. Please try again later.",
+    });
+  }
+);
+
+
 
 // Start server after database connection
 const startServer = async () => {

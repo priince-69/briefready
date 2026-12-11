@@ -1,12 +1,22 @@
 import type { Request, Response } from "express";
- import bcrypt from "bcryptjs";
+import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import type { SignOptions } from "jsonwebtoken";
 import mongoose from "mongoose";
 import User from "../models/User.js";
+import {
+  createSession,
+  revokeSession,
+  revokeAllUserSessions,
+} from "../services/session.service.js";
+import Session from "../models/Session.js";
 
+import {
+  generateRefreshToken,
+  hashRefreshToken,
+} from "../services/session.service.js";
 
-const createToken = (userId: string): string => {
+const createToken = (userId: string, sessionId: string): string => {
   const secret = process.env.JWT_SECRET;
 
   if (!secret) {
@@ -17,17 +27,39 @@ const createToken = (userId: string): string => {
 
   const options: SignOptions = {
     subject: userId,
+    jwtid: sessionId,
     expiresIn: expiresIn as NonNullable<SignOptions["expiresIn"]>,
   };
 
   return jwt.sign({}, secret, options);
 };
 
+const validatePassword = (password: string): string | null => {
+  if (password.length < 8 || password.length > 128) {
+    return "Password must be between 8 and 128 characters.";
+  }
+
+  if (!/[A-Z]/.test(password)) {
+    return "Password must contain at least one uppercase letter.";
+  }
+
+  if (!/[a-z]/.test(password)) {
+    return "Password must contain at least one lowercase letter.";
+  }
+
+  if (!/[0-9]/.test(password)) {
+    return "Password must contain at least one number.";
+  }
+
+  if (!/[^A-Za-z0-9\s]/.test(password)) {
+    return "Password must contain at least one special character.";
+  }
+
+  return null;
+};
+
 // Register a new user
-export const register = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
+export const register = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name, email, password, company, role } = req.body;
 
@@ -66,18 +98,12 @@ export const register = async (
       return;
     }
 
-    if (password.length < 8) {
-      res.status(400).json({
-        success: false,
-        message: "Password must be at least 8 characters long.",
-      });
-      return;
-    }
+    const passwordError = validatePassword(password);
 
-    if (password.length > 128) {
+    if (passwordError) {
       res.status(400).json({
         success: false,
-        message: "Password cannot exceed 128 characters.",
+        message: passwordError,
       });
       return;
     }
@@ -104,12 +130,17 @@ export const register = async (
       role: typeof role === "string" ? role.trim() : "",
     });
 
-    const token = createToken(user._id.toString());
+    const { sessionId, refreshToken } = await createSession(
+      user._id.toString(),
+    );
+
+    const token = createToken(user._id.toString(), sessionId);
 
     res.status(201).json({
       success: true,
       message: "Account created successfully.",
       token,
+      refreshToken,
       user: {
         id: user._id,
         name: user.name,
@@ -141,10 +172,7 @@ export const register = async (
 };
 
 // Log in an existing user
-export const login = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
+export const login = async (req: Request, res: Response): Promise<void> => {
   try {
     const { email, password } = req.body;
 
@@ -173,10 +201,7 @@ export const login = async (
       return;
     }
 
-    const passwordMatches = await bcrypt.compare(
-      password,
-      user.password
-    );
+    const passwordMatches = await bcrypt.compare(password, user.password);
 
     if (!passwordMatches) {
       res.status(401).json({
@@ -186,12 +211,17 @@ export const login = async (
       return;
     }
 
-    const token = createToken(user._id.toString());
+     const { sessionId, refreshToken } = await createSession(
+  user._id.toString()
+);
+
+const token = createToken(user._id.toString(), sessionId);
 
     res.status(200).json({
       success: true,
       message: "Login successful.",
       token,
+      refreshToken,
       user: {
         id: user._id,
         name: user.name,
@@ -212,10 +242,7 @@ export const login = async (
 };
 
 // Get the currently logged-in user's profile
-export const getMe = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
+export const getMe = async (req: Request, res: Response): Promise<void> => {
   try {
     const user = await User.findById(req.userId);
 
@@ -249,10 +276,7 @@ export const getMe = async (
 };
 
 // Update the currently logged-in user's profile
-export const updateMe = async (
-  req: Request,
-  res: Response
-): Promise<void> => {
+export const updateMe = async (req: Request, res: Response): Promise<void> => {
   try {
     const { name, company, role, preferences } = req.body;
 
@@ -366,11 +390,7 @@ export const updateMe = async (
       if (prefs.defaultScoreThreshold !== undefined) {
         const threshold = prefs.defaultScoreThreshold;
 
-        if (
-          typeof threshold !== "number" ||
-          threshold < 0 ||
-          threshold > 100
-        ) {
+        if (typeof threshold !== "number" || threshold < 0 || threshold > 100) {
           res.status(400).json({
             success: false,
             message: "defaultScoreThreshold must be between 0 and 100.",
@@ -387,7 +407,7 @@ export const updateMe = async (
     const user = await User.findByIdAndUpdate(
       req.userId,
       { $set: updates },
-      { new: true, runValidators: true }
+      { new: true, runValidators: true },
     );
 
     if (!user) {
@@ -423,7 +443,7 @@ export const updateMe = async (
 // Change the logged-in user's password
 export const changePassword = async (
   req: Request,
-  res: Response
+  res: Response,
 ): Promise<void> => {
   try {
     const { currentPassword, newPassword } = req.body;
@@ -441,14 +461,15 @@ export const changePassword = async (
       return;
     }
 
-    if (newPassword.length < 8 || newPassword.length > 128) {
+    const passwordError = validatePassword(newPassword);
+
+    if (passwordError) {
       res.status(400).json({
         success: false,
-        message: "New password must be between 8 and 128 characters.",
+        message: passwordError,
       });
       return;
     }
-
     const user = await User.findById(req.userId).select("+password");
 
     if (!user) {
@@ -461,7 +482,7 @@ export const changePassword = async (
 
     const passwordMatches = await bcrypt.compare(
       currentPassword,
-      user.password
+      user.password,
     );
 
     if (!passwordMatches) {
@@ -474,6 +495,7 @@ export const changePassword = async (
 
     user.password = await bcrypt.hash(newPassword, 12);
     await user.save();
+    await revokeAllUserSessions(user._id.toString());
 
     res.status(200).json({
       success: true,
@@ -485,6 +507,117 @@ export const changePassword = async (
     res.status(500).json({
       success: false,
       message: "Unable to change your password.",
+    });
+  }
+};
+
+
+
+const REFRESH_TOKEN_EXPIRY_DAYS = 7;
+
+// Refresh access and refresh tokens
+export const refreshAccessToken = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const { refreshToken: currentRefreshToken } = req.body;
+
+    if (
+      typeof currentRefreshToken !== "string" ||
+      !currentRefreshToken
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Refresh token is required.",
+      });
+      return;
+    }
+
+    const currentHash = hashRefreshToken(currentRefreshToken);
+
+    const newRefreshToken = generateRefreshToken();
+    const newRefreshHash = hashRefreshToken(newRefreshToken);
+
+    const newExpiry = new Date(
+      Date.now() +
+        REFRESH_TOKEN_EXPIRY_DAYS * 24 * 60 * 60 * 1000
+    );
+
+    // Atomically rotate the refresh token.
+    const session = await Session.findOneAndUpdate(
+      {
+        refreshTokenHash: currentHash,
+        revokedAt: null,
+        expiresAt: { $gt: new Date() },
+      },
+      {
+        $set: {
+          refreshTokenHash: newRefreshHash,
+          expiresAt: newExpiry,
+        },
+      },
+      {
+        new: true,
+      }
+    );
+
+    if (!session) {
+      res.status(401).json({
+        success: false,
+        message: "Refresh token is invalid or expired. Please log in again.",
+      });
+      return;
+    }
+
+    const token = createToken(
+      session.userId.toString(),
+      session._id.toString()
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Tokens refreshed successfully.",
+      token,
+      refreshToken: newRefreshToken,
+    });
+  } catch (error) {
+    console.error("Refresh token error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Unable to refresh your session.",
+    });
+  }
+};
+
+
+
+export const logout = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.userId || !req.sessionId) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required. Please log in.",
+      });
+      return;
+    }
+
+    await revokeSession(req.sessionId, req.userId);
+
+    res.status(200).json({
+      success: true,
+      message: "Logged out successfully.",
+    });
+  } catch (error) {
+    console.error("Logout error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Unable to log out.",
     });
   }
 };
