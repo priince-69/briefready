@@ -5,6 +5,8 @@ import { Types } from "mongoose";
 import Analysis from "../models/Analysis.js";
 import { analyzeBriefSchema } from "../validators/analysis.validator.js";
 import { analyzeBriefWithGemini } from "../services/gemini.service.js";
+import { improveAnalysis } from "../services/improve-analysis.service.js";
+import { improveAnalysisSchema } from "../validators/improve-analysis.validator.js";
 
 export const createAnalysis = async (
   req: Request,
@@ -185,6 +187,111 @@ export const deleteAnalysis = async (
 
 
 
+export const improveAnalysisById = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    // Verify authenticated user.
+    if (!req.userId || !Types.ObjectId.isValid(req.userId)) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    // Validate analysis ID.
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !Types.ObjectId.isValid(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid analysis ID.",
+      });
+      return;
+    }
+
+    // Validate improvement instructions.
+    const validation = improveAnalysisSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid improvement instructions.",
+        errors: validation.error.flatten(),
+      });
+      return;
+    }
+
+    // Find analysis belonging to authenticated user.
+    const analysis = await Analysis.findOne({
+      _id: id,
+      userId: new Types.ObjectId(req.userId),
+    });
+
+    if (!analysis) {
+      res.status(404).json({
+        success: false,
+        message: "Analysis not found.",
+      });
+      return;
+    }
+
+    // Prepare original analysis for Gemini.
+    const originalAnalysis = {
+      completenessScore: analysis.completenessScore,
+      status: analysis.status,
+      confirmedRequirements: analysis.confirmedRequirements,
+      unclearRequirements: analysis.unclearRequirements,
+      missingInformation: analysis.missingInformation,
+      vagueLanguage: analysis.vagueLanguage,
+      deliverablesChecklist: analysis.deliverablesChecklist,
+      clientQuestions: analysis.clientQuestions,
+      projectBrief: analysis.projectBrief,
+      highlightedPhrases: analysis.highlightedPhrases,
+    };
+
+    // Ask Gemini to improve the analysis.
+    const improvedAnalysis = await improveAnalysis(
+      originalAnalysis,
+      validation.data.instructions
+    );
+
+    // Create a new improvement version.
+    const version = analysis.improvements.length + 1;
+
+    analysis.improvements.push({
+      version,
+      instructions: validation.data.instructions,
+      improvedBrief: improvedAnalysis.projectBrief,
+      createdAt: new Date(),
+    });
+
+    // Save improvement history.
+    await analysis.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Project brief improved successfully.",
+      data: {
+        analysisId: analysis._id,
+        version,
+        improvedBrief: improvedAnalysis.projectBrief,
+      },
+    });
+  } catch (error) {
+    console.error("Failed to improve analysis:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to improve project brief.",
+    });
+  }
+};
+
+
+
 export const getAllAnalyses = async (
   req: Request,
   res: Response
@@ -247,3 +354,57 @@ export const getAllAnalyses = async (
     });
   }
 };
+
+
+export const getImprovementHistory = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.userId || !Types.ObjectId.isValid(req.userId)) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !Types.ObjectId.isValid(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid analysis ID.",
+      });
+      return;
+    }
+
+    const analysis = await Analysis.findOne({
+      _id: id,
+      userId: new Types.ObjectId(req.userId),
+    }).select("improvements");
+
+    if (!analysis) {
+      res.status(404).json({
+        success: false,
+        message: "Analysis not found.",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      count: analysis.improvements.length,
+      data: analysis.improvements,
+    });
+  } catch (error) {
+    console.error("Failed to retrieve improvement history:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to retrieve improvement history.",
+    });
+  }
+};
+
+

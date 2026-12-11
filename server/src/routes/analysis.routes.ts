@@ -6,6 +6,8 @@ import {
   getAllAnalyses,
   getAnalysisById,
   deleteAnalysis,
+    improveAnalysisById,
+    getImprovementHistory,
 } from "../controllers/analysis.controller.js";
 
 import authMiddleware from "../middleware/auth.middleware.js";
@@ -17,5 +19,8 @@ router.post("/", authMiddleware, createAnalysis);
 router.get("/", authMiddleware, getAllAnalyses);
 router.get("/:id", authMiddleware, getAnalysisById);
 router.delete("/:id", authMiddleware, deleteAnalysis);
+router.post("/:id/improve", authMiddleware, improveAnalysisById);
+router.get("/:id/improvements", authMiddleware, getImprovementHistory);
 
 export default router;
+ 

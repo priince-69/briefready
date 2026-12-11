@@ -1,4 +1,3 @@
-
 import mongoose, { Schema, Model, Types } from "mongoose";
 
 // Categories used by BriefReady
@@ -28,7 +27,7 @@ const missingCategories = [
 ];
 
 // Project brief interface
-interface IProjectBrief {
+export interface IProjectBrief {
   projectOverview: string;
   projectObjectives: string;
   confirmedScope: string;
@@ -41,6 +40,13 @@ interface IProjectBrief {
   deliverables: string;
   acceptanceCriteria: string;
   pendingClarifications: string;
+}
+
+interface IImprovement {
+  version: number;
+  instructions: string;
+  improvedBrief: IProjectBrief;
+  createdAt: Date;
 }
 
 // Main analysis interface
@@ -59,6 +65,7 @@ export interface IAnalysis {
   deliverablesChecklist: any[];
   clientQuestions: any[];
   projectBrief: IProjectBrief;
+  improvements: IImprovement[];
   highlightedPhrases: any[];
 
   createdAt?: Date;
@@ -84,7 +91,7 @@ const ConfirmedRequirementSchema = new Schema(
       required: true,
     },
   },
-  embeddedOptions
+  embeddedOptions,
 );
 
 // Unclear requirement schema
@@ -100,7 +107,7 @@ const UnclearRequirementSchema = new Schema(
       required: true,
     },
   },
-  embeddedOptions
+  embeddedOptions,
 );
 
 // Missing information schema
@@ -115,7 +122,7 @@ const MissingInformationSchema = new Schema(
     item: { type: String, required: true },
     impact: { type: String, required: true },
   },
-  embeddedOptions
+  embeddedOptions,
 );
 
 // Vague language schema
@@ -127,7 +134,7 @@ const VagueLanguageSchema = new Schema(
     whyClarificationNeeded: { type: String, required: true },
     suggestedFollowUp: { type: String, required: true },
   },
-  embeddedOptions
+  embeddedOptions,
 );
 
 // Deliverables checklist schema
@@ -138,7 +145,7 @@ const DeliverableSchema = new Schema(
     completed: { type: Boolean, default: false },
     confirmed: { type: Boolean, default: false },
   },
-  embeddedOptions
+  embeddedOptions,
 );
 
 // Client questions schema
@@ -158,7 +165,7 @@ const ClientQuestionSchema = new Schema(
     question: { type: String, required: true },
     rationale: { type: String, required: true },
   },
-  embeddedOptions
+  embeddedOptions,
 );
 
 // Project brief schema
@@ -177,7 +184,34 @@ const ProjectBriefSchema = new Schema(
     acceptanceCriteria: { type: String, default: "" },
     pendingClarifications: { type: String, default: "" },
   },
-  embeddedOptions
+  embeddedOptions,
+);
+
+// Improved brief history schema
+const ImprovementSchema = new Schema(
+  {
+    version: {
+      type: Number,
+      required: true,
+    },
+
+    instructions: {
+      type: String,
+      default: "",
+      maxlength: 2000,
+    },
+
+    improvedBrief: {
+      type: ProjectBriefSchema,
+      required: true,
+    },
+
+    createdAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  embeddedOptions,
 );
 
 // Highlighted phrases schema
@@ -191,7 +225,7 @@ const HighlightedPhraseSchema = new Schema(
     },
     note: { type: String, required: true },
   },
-  embeddedOptions
+  embeddedOptions,
 );
 
 // Main analysis schema
@@ -274,6 +308,10 @@ const AnalysisSchema = new Schema(
       type: ProjectBriefSchema,
       default: () => ({}),
     },
+    improvements: {
+      type: [ImprovementSchema],
+      default: [],
+    },
 
     highlightedPhrases: {
       type: [HighlightedPhraseSchema],
@@ -282,7 +320,7 @@ const AnalysisSchema = new Schema(
   },
   {
     timestamps: true,
-  }
+  },
 );
 
 // Index for fast user-specific analysis history
