@@ -80,3 +80,170 @@ export const createAnalysis = async (
     });
   }
 };
+
+
+export const getAnalysisById = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.userId || !Types.ObjectId.isValid(req.userId)) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const id = req.params.id;
+
+if (typeof id !== "string" || !Types.ObjectId.isValid(id)) {
+  res.status(400).json({
+    success: false,
+    message: "Invalid analysis ID.",
+  });
+  return;
+}
+
+    const analysis = await Analysis.findOne({
+      _id: id,
+      userId: new Types.ObjectId(req.userId),
+    }).select("-__v");
+
+    if (!analysis) {
+      res.status(404).json({
+        success: false,
+        message: "Analysis not found.",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      data: analysis,
+    });
+  } catch (error) {
+    console.error("Failed to retrieve analysis:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to retrieve analysis.",
+    });
+  }
+};
+
+
+export const deleteAnalysis = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.userId || !Types.ObjectId.isValid(req.userId)) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !Types.ObjectId.isValid(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid analysis ID.",
+      });
+      return;
+    }
+
+    const deletedAnalysis = await Analysis.findOneAndDelete({
+      _id: id,
+      userId: new Types.ObjectId(req.userId),
+    });
+
+    if (!deletedAnalysis) {
+      res.status(404).json({
+        success: false,
+        message: "Analysis not found.",
+      });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      message: "Analysis deleted successfully.",
+    });
+  } catch (error) {
+    console.error("Failed to delete analysis:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to delete analysis.",
+    });
+  }
+};
+
+
+
+export const getAllAnalyses = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.userId || !Types.ObjectId.isValid(req.userId)) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    // Read pagination values from query parameters.
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(
+      100,
+      Math.max(1, Number(req.query.limit) || 10)
+    );
+
+    const skip = (page - 1) * limit;
+
+    // Only retrieve analyses belonging to the logged-in user.
+    const filter = {
+      userId: new Types.ObjectId(req.userId),
+    };
+
+    // Get total count and current page results.
+    const [analyses, totalAnalyses] = await Promise.all([
+      Analysis.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .select("-__v"),
+
+      Analysis.countDocuments(filter),
+    ]);
+
+    const totalPages = Math.ceil(totalAnalyses / limit);
+
+    res.status(200).json({
+      success: true,
+      pagination: {
+        currentPage: page,
+        limit,
+        totalAnalyses,
+        totalPages,
+        hasNextPage: page < totalPages,
+        hasPreviousPage: page > 1,
+      },
+      count: analyses.length,
+      data: analyses,
+    });
+  } catch (error) {
+    console.error("Failed to retrieve analyses:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to retrieve your analyses.",
+    });
+  }
+};
