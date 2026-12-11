@@ -8,6 +8,7 @@ import {
   deleteAnalysis,
     improveAnalysisById,
     getImprovementHistory,
+    exportAnalysisPdf,
 } from "../controllers/analysis.controller.js";
 
 import authMiddleware from "../middleware/auth.middleware.js";
@@ -21,6 +22,7 @@ router.get("/:id", authMiddleware, getAnalysisById);
 router.delete("/:id", authMiddleware, deleteAnalysis);
 router.post("/:id/improve", authMiddleware, improveAnalysisById);
 router.get("/:id/improvements", authMiddleware, getImprovementHistory);
+router.get("/:id/export/pdf", authMiddleware, exportAnalysisPdf);
 
 export default router;
  

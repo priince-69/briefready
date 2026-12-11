@@ -1,4 +1,4 @@
-
+import mongoose from "mongoose";
 import type { Request, Response } from "express";
 import { Types } from "mongoose";
 
@@ -7,6 +7,7 @@ import { analyzeBriefSchema } from "../validators/analysis.validator.js";
 import { analyzeBriefWithGemini } from "../services/gemini.service.js";
 import { improveAnalysis } from "../services/improve-analysis.service.js";
 import { improveAnalysisSchema } from "../validators/improve-analysis.validator.js";
+import { generateAnalysisPdf } from "../services/pdf-report.service.js";
 
 export const createAnalysis = async (
   req: Request,
@@ -403,6 +404,86 @@ export const getImprovementHistory = async (
     res.status(500).json({
       success: false,
       message: "Failed to retrieve improvement history.",
+    });
+  }
+};
+
+export const exportAnalysisPdf = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    const userId = req.userId;
+    const id = req.params.id;
+
+     if (
+  !userId ||
+  typeof id !== "string" ||
+  !mongoose.Types.ObjectId.isValid(id)
+) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid analysis ID.",
+      });
+      return;
+    }
+
+    const versionParam = req.query.version;
+    let improvedVersion: number | undefined;
+
+    if (versionParam !== undefined) {
+      const parsedVersion = Number(versionParam);
+
+      if (
+        !Number.isInteger(parsedVersion) ||
+        parsedVersion < 1
+      ) {
+        res.status(400).json({
+          success: false,
+          message: "Invalid improvement version.",
+        });
+        return;
+      }
+
+      improvedVersion = parsedVersion;
+    }
+
+    const pdfDocument = await generateAnalysisPdf(
+      id,
+      userId,
+      improvedVersion
+    );
+
+    const filename =
+      improvedVersion === undefined
+        ? `briefready-report-${id}.pdf`
+        : `briefready-report-${id}-v${improvedVersion}.pdf`;
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `attachment; filename="${filename}"`
+    );
+
+    pdfDocument.pipe(res);
+    pdfDocument.end();
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "ANALYSIS_NOT_FOUND"
+    ) {
+      res.status(404).json({
+        success: false,
+        message: "Analysis not found.",
+      });
+      return;
+    }
+
+    console.error("PDF export error:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to generate PDF report.",
     });
   }
 };
