@@ -1,5 +1,15 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
+
 import { authService } from '@/services/auth.service'
+
 import type {
   LoginCredentials,
   RegisterPayload,
@@ -36,7 +46,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    const handleAuthExpired = () => {
+      setUser(null)
+    }
+
+    window.addEventListener('briefready:auth-expired', handleAuthExpired)
+
     void refreshUser()
+
+    return () => {
+      window.removeEventListener('briefready:auth-expired', handleAuthExpired)
+    }
   }, [refreshUser])
 
   const login = useCallback(async (credentials: LoginCredentials) => {
@@ -52,8 +72,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(async () => {
-    await authService.logout()
-    setUser(null)
+    try {
+      await authService.logout()
+    } finally {
+      setUser(null)
+    }
   }, [])
 
   const updateProfile = useCallback(async (payload: UpdateProfilePayload) => {
@@ -82,8 +105,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext)
+
   if (!ctx) {
     throw new Error('useAuth must be used within an AuthProvider')
   }
+
   return ctx
 }

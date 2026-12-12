@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -18,12 +19,12 @@ export function LoginPage() {
   const [serverError, setServerError] = useState('')
   const [forgotOpen, setForgotOpen] = useState(false)
 
-  const redirectTo = (location.state as { from?: string } | null)?.from || '/dashboard'
+  const redirectTo =
+    (location.state as { from?: string } | null)?.from || '/dashboard'
 
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -36,21 +37,19 @@ export function LoginPage() {
 
   const onSubmit = async (values: LoginFormValues) => {
     setServerError('')
+
     try {
       await login(values)
       toast.success('Welcome back to BriefReady')
       navigate(redirectTo, { replace: true })
     } catch (err) {
-      const msg = extractApiErrorMessage(err, 'Unable to sign in. Please check your credentials.')
+      const msg = extractApiErrorMessage(
+        err,
+        'Unable to sign in. Please check your credentials.'
+      )
       setServerError(msg)
       toast.error(msg)
     }
-  }
-
-  const fillDemoCredentials = () => {
-    setValue('email', 'elena@briefready.io', { shouldValidate: true })
-    setValue('password', 'BriefReady2026', { shouldValidate: true })
-    toast.info('Demo credentials populated — click Sign In to continue.')
   }
 
   return (
@@ -58,7 +57,11 @@ export function LoginPage() {
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
           <BrandLogo to="/" />
-          <h1 className="mt-5 text-2xl font-bold tracking-tight text-[#0F172A]">Sign in to your account</h1>
+
+          <h1 className="mt-5 text-2xl font-bold tracking-tight text-[#0F172A]">
+            Sign in to your account
+          </h1>
+
           <p className="mt-1.5 text-sm text-slate-500">
             Analyze client requests and manage your project briefs.
           </p>
@@ -67,10 +70,17 @@ export function LoginPage() {
         <Card>
           <CardHeader>
             <CardTitle>Login</CardTitle>
-            <CardDescription>Enter your email and password to access your workspace.</CardDescription>
+            <CardDescription>
+              Enter your email and password to access your workspace.
+            </CardDescription>
           </CardHeader>
+
           <CardContent>
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+            <form
+              onSubmit={handleSubmit(onSubmit)}
+              className="space-y-4"
+              noValidate
+            >
               {serverError && (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
                   {serverError}
@@ -78,9 +88,13 @@ export function LoginPage() {
               )}
 
               <div className="space-y-1.5">
-                <label htmlFor="login-email" className="block text-xs font-medium text-slate-700">
+                <label
+                  htmlFor="login-email"
+                  className="block text-xs font-medium text-slate-700"
+                >
                   Email Address
                 </label>
+
                 <Input
                   id="login-email"
                   type="email"
@@ -88,14 +102,23 @@ export function LoginPage() {
                   autoComplete="email"
                   {...register('email')}
                 />
-                {errors.email && <p className="text-xs text-red-600">{errors.email.message}</p>}
+
+                {errors.email && (
+                  <p className="text-xs text-red-600">
+                    {errors.email.message}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label htmlFor="login-password" className="block text-xs font-medium text-slate-700">
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-medium text-slate-700"
+                  >
                     Password
                   </label>
+
                   <button
                     type="button"
                     onClick={() => setForgotOpen((prev) => !prev)}
@@ -104,6 +127,7 @@ export function LoginPage() {
                     Forgot password?
                   </button>
                 </div>
+
                 <Input
                   id="login-password"
                   type="password"
@@ -111,12 +135,18 @@ export function LoginPage() {
                   autoComplete="current-password"
                   {...register('password')}
                 />
-                {errors.password && <p className="text-xs text-red-600">{errors.password.message}</p>}
+
+                {errors.password && (
+                  <p className="text-xs text-red-600">
+                    {errors.password.message}
+                  </p>
+                )}
               </div>
 
               {forgotOpen && (
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
-                  Password reset requests are handled through your workspace administrator or account settings once signed in.
+                  Password reset requests are handled through your workspace
+                  administrator or account settings once signed in.
                 </div>
               )}
 
@@ -127,28 +157,30 @@ export function LoginPage() {
                   className="h-4 w-4 rounded border-slate-300 text-[#1E1B4B] focus:ring-[#1E1B4B]"
                   {...register('rememberMe')}
                 />
-                <label htmlFor="remember-me" className="text-xs text-slate-600">
+
+                <label
+                  htmlFor="remember-me"
+                  className="text-xs text-slate-600"
+                >
                   Remember me on this device
                 </label>
               </div>
 
-              <Button type="submit" className="w-full" isLoading={isSubmitting}>
-                Login
-              </Button>
-
               <Button
-                type="button"
-                variant="secondary"
+                type="submit"
                 className="w-full"
-                onClick={fillDemoCredentials}
+                isLoading={isSubmitting}
               >
-                Populate Demo Account
+                Login
               </Button>
             </form>
 
             <p className="mt-5 text-center text-xs text-slate-600">
               Don&apos;t have an account?{' '}
-              <Link to="/register" className="font-semibold text-[#1E1B4B] hover:underline">
+              <Link
+                to="/register"
+                className="font-semibold text-[#1E1B4B] hover:underline"
+              >
                 Create an account
               </Link>
             </p>

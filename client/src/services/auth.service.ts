@@ -1,9 +1,8 @@
-import { DEMO_USER } from '@/constants/mockData'
 import {
   api,
   isBackendConfigured,
-  isNetworkOrUnavailableError,
   TOKEN_STORAGE_KEY,
+  REFRESH_TOKEN_STORAGE_KEY,
   USER_STORAGE_KEY,
 } from './api'
 import type {
@@ -15,164 +14,165 @@ import type {
   User,
 } from '@/types/auth.types'
 
-function saveSession(user: User, token?: string, rememberMe = true): void {
-  const storage = rememberMe ? localStorage : sessionStorage
-  storage.setItem(USER_STORAGE_KEY, JSON.stringify(user))
-  if (token) {
-    storage.setItem(TOKEN_STORAGE_KEY, token)
+ 
+
+function normalizeUser(user: User): User {
+  return {
+    ...user,
+    _id: user._id || user.id || '',
   }
 }
 
-function readStoredUser(): User | null {
-  const raw = localStorage.getItem(USER_STORAGE_KEY) || sessionStorage.getItem(USER_STORAGE_KEY)
-  if (!raw) return null
-  try {
-    return JSON.parse(raw) as User
-  } catch {
-    return null
-  }
+function saveSession(
+  user: User,
+  token: string,
+  refreshToken: string,
+  rememberMe = true
+): void {
+  clearSession()
+
+  const storage = rememberMe ? localStorage : sessionStorage
+  storage.setItem(USER_STORAGE_KEY, JSON.stringify(normalizeUser(user)))
+  storage.setItem(TOKEN_STORAGE_KEY, token)
+  storage.setItem(REFRESH_TOKEN_STORAGE_KEY, refreshToken)
 }
+
 
 function clearSession(): void {
   localStorage.removeItem(TOKEN_STORAGE_KEY)
+  localStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY)
   localStorage.removeItem(USER_STORAGE_KEY)
+
   sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+  sessionStorage.removeItem(REFRESH_TOKEN_STORAGE_KEY)
   sessionStorage.removeItem(USER_STORAGE_KEY)
+}
+
+function ensureBackendConfigured(): void {
+  if (!isBackendConfigured()) {
+    throw new Error('Backend is not configured. Please check your VITE_API_URL.')
+  }
 }
 
 export const authService = {
   async login(credentials: LoginCredentials): Promise<AuthResponse> {
-    if (isBackendConfigured()) {
-      try {
-        const { data } = await api.post<AuthResponse>('/api/auth/login', {
-          email: credentials.email,
-          password: credentials.password,
-        })
-        saveSession(data.user, data.token, credentials.rememberMe ?? true)
-        return data
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) {
-          throw error
-        }
-      }
+    ensureBackendConfigured()
+
+    const { data } = await api.post<AuthResponse>('/api/auth/login', {
+      email: credentials.email,
+      password: credentials.password,
+    })
+
+    if (!data.user || !data.token || !data.refreshToken) {
+      throw new Error('Invalid authentication response from server.')
     }
 
-    // Offline/demo fallback when backend API is unavailable
-    const existing = readStoredUser()
-    const user: User = existing && existing.email === credentials.email
-      ? existing
-      : {
-          ...DEMO_USER,
-          email: credentials.email,
-          name: credentials.email === DEMO_USER.email ? DEMO_USER.name : credentials.email.split('@')[0].replace(/[._-]/g, ' '),
-        }
-    const token = `demo_token_${Date.now()}`
-    saveSession(user, token, credentials.rememberMe ?? true)
-    return { user, token, message: 'Signed in (workspace demo mode)' }
+    const user = normalizeUser(data.user)
+
+    saveSession(
+      user,
+      data.token,
+      data.refreshToken,
+      credentials.rememberMe ?? true
+    )
+
+    return { ...data, user }
   },
 
   async register(payload: RegisterPayload): Promise<AuthResponse> {
-    if (isBackendConfigured()) {
-      try {
-        const { data } = await api.post<AuthResponse>('/api/auth/register', {
-          name: payload.name,
-          email: payload.email,
-          password: payload.password,
-        })
-        saveSession(data.user, data.token, true)
-        return data
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) {
-          throw error
-        }
-      }
-    }
+    ensureBackendConfigured()
 
-    const user: User = {
-      _id: `usr_${Date.now().toString(36)}`,
+    const { data } = await api.post<AuthResponse>('/api/auth/register', {
       name: payload.name,
       email: payload.email,
-      company: 'Independent Workspace',
-      role: 'Product Lead',
-      createdAt: new Date().toISOString(),
-      preferences: DEMO_USER.preferences,
+      password: payload.password,
+    })
+
+    if (!data.user || !data.token || !data.refreshToken) {
+      throw new Error('Invalid registration response from server.')
     }
-    const token = `demo_token_${Date.now()}`
-    saveSession(user, token, true)
-    return { user, token, message: 'Account created (workspace demo mode)' }
+
+    const user = normalizeUser(data.user)
+
+    saveSession(user, data.token, data.refreshToken, true)
+
+    return { ...data, user }
   },
 
   async logout(): Promise<void> {
-    if (isBackendConfigured()) {
-      try {
+    try {
+      if (isBackendConfigured()) {
         await api.post('/api/auth/logout')
-      } catch {
-        // Always clear client session even if server call fails
       }
+    } finally {
+      clearSession()
     }
-    clearSession()
   },
 
   async getMe(): Promise<User | null> {
-    if (isBackendConfigured()) {
-      try {
-        const { data } = await api.get<{ user?: User } | User>('/api/auth/me')
-        const user = 'user' in data && data.user ? data.user : (data as User)
-        if (user?._id || user?.email) {
-          saveSession(user, undefined, true)
-          return user
-        }
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) {
-          clearSession()
-          return null
-        }
-      }
+    if (!isBackendConfigured()) {
+      clearSession()
+      return null
     }
-    return readStoredUser()
+
+    try {
+      const { data } = await api.get<{ user?: User }>('/api/auth/me')
+
+      if (!data.user) {
+        clearSession()
+        return null
+      }
+
+      const user = normalizeUser(data.user)
+
+      const storage = localStorage.getItem(TOKEN_STORAGE_KEY)
+        ? localStorage
+        : sessionStorage
+
+      storage.setItem(USER_STORAGE_KEY, JSON.stringify(user))
+
+      return user
+    } catch {
+      clearSession()
+      return null
+    }
   },
 
   async updateProfile(payload: UpdateProfilePayload): Promise<User> {
-    const current = readStoredUser() || DEMO_USER
-    const updated: User = {
-      ...current,
-      name: payload.name,
-      email: payload.email ?? current.email,
-      company: payload.company ?? current.company,
-      role: payload.role ?? current.role,
-      preferences: {
-        emailNotifications: payload.preferences?.emailNotifications ?? current.preferences?.emailNotifications ?? true,
-        weeklyDigest: payload.preferences?.weeklyDigest ?? current.preferences?.weeklyDigest ?? true,
-        defaultScoreThreshold: payload.preferences?.defaultScoreThreshold ?? current.preferences?.defaultScoreThreshold ?? 75,
-        autoHighlightPhrases: payload.preferences?.autoHighlightPhrases ?? current.preferences?.autoHighlightPhrases ?? true,
-      },
+    ensureBackendConfigured()
+
+    const { data } = await api.put<{ user: User }>('/api/auth/me', payload)
+
+    if (!data.user) {
+      throw new Error('Invalid profile response from server.')
     }
 
-    if (isBackendConfigured()) {
-      try {
-        const { data } = await api.put<{ user: User }>('/api/auth/me', payload)
-        if (data?.user) {
-          saveSession(data.user, undefined, true)
-          return data.user
-        }
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) throw error
-      }
-    }
+    const user = normalizeUser(data.user)
 
-    saveSession(updated, undefined, true)
-    return updated
+    const storage = localStorage.getItem(TOKEN_STORAGE_KEY)
+      ? localStorage
+      : sessionStorage
+
+    storage.setItem(USER_STORAGE_KEY, JSON.stringify(user))
+
+    return user
   },
 
-  async changePassword(payload: ChangePasswordPayload): Promise<{ message: string }> {
-    if (isBackendConfigured()) {
-      try {
-        const { data } = await api.put<{ message: string }>('/api/auth/password', payload)
-        return data
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) throw error
+  async changePassword(
+    payload: ChangePasswordPayload
+  ): Promise<{ message: string }> {
+    ensureBackendConfigured()
+
+    const { data } = await api.put<{ message: string }>(
+      '/api/auth/password',
+      {
+        currentPassword: payload.currentPassword,
+        newPassword: payload.newPassword,
       }
-    }
-    return { message: 'Password updated successfully.' }
+    )
+
+    clearSession()
+
+    return data
   },
 }

@@ -1,3 +1,4 @@
+
 export interface UserPreferences {
   emailNotifications: boolean
   weeklyDigest: boolean
@@ -7,6 +8,7 @@ export interface UserPreferences {
 
 export interface User {
   _id: string
+  id?: string
   name: string
   email: string
   role?: string
@@ -44,6 +46,7 @@ export interface ChangePasswordPayload {
 
 export interface AuthResponse {
   user: User
-  token?: string
+  token: string
+  refreshToken: string
   message?: string
 }
