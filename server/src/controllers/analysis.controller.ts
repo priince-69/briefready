@@ -8,6 +8,7 @@ import { analyzeBriefWithGemini } from "../services/gemini.service.js";
 import { improveAnalysis } from "../services/improve-analysis.service.js";
 import { improveAnalysisSchema } from "../validators/improve-analysis.validator.js";
 import { generateAnalysisPdf } from "../services/pdf-report.service.js";
+import { updateAnalysisSchema } from "../validators/analysis-update.validator.js";
 
 export const createAnalysis = async (
   req: Request,
@@ -448,16 +449,31 @@ export const exportAnalysisPdf = async (
       improvedVersion = parsedVersion;
     }
 
-    const pdfDocument = await generateAnalysisPdf(
-      id,
-      userId,
-      improvedVersion
-    );
+   const pdfDocument = await generateAnalysisPdf(
+  id,
+  userId,
+  improvedVersion
+);
 
-    const filename =
-      improvedVersion === undefined
-        ? `briefready-report-${id}.pdf`
-        : `briefready-report-${id}-v${improvedVersion}.pdf`;
+const analysis = await Analysis.findOne({
+  _id: id,
+  userId,
+}).select("title");
+
+const safeTitle = (analysis?.title || "BriefReady-Report")
+  .replace(/[^a-zA-Z0-9]+/g, "-")
+  .replace(/^-+|-+$/g, "")
+  .slice(0, 80);
+
+const shortTitle = safeTitle
+  .split("-")
+  .slice(0, 5)
+  .join("-");
+
+const filename =
+  improvedVersion === undefined
+    ? `${shortTitle}.pdf`
+    : `${shortTitle}-v${improvedVersion}.pdf`;
 
     res.setHeader("Content-Type", "application/pdf");
     res.setHeader(
@@ -489,3 +505,149 @@ export const exportAnalysisPdf = async (
 };
 
 
+
+export const updateAnalysisById = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.userId || !Types.ObjectId.isValid(req.userId)) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !Types.ObjectId.isValid(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid analysis ID.",
+      });
+      return;
+    }
+
+    const validation = updateAnalysisSchema.safeParse(req.body);
+
+    if (!validation.success) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid analysis update.",
+        errors: validation.error.issues.map((issue) => ({
+          field: issue.path.join("."),
+          message: issue.message,
+        })),
+      });
+      return;
+    }
+
+    const analysis = await Analysis.findOne({
+      _id: id,
+      userId: new Types.ObjectId(req.userId),
+    });
+
+    if (!analysis) {
+      res.status(404).json({
+        success: false,
+        message: "Analysis not found.",
+      });
+      return;
+    }
+
+    const updates = validation.data;
+
+    if (updates.deliverablesChecklist !== undefined) {
+      analysis.deliverablesChecklist = updates.deliverablesChecklist;
+    }
+
+    if (updates.projectBrief !== undefined) {
+      analysis.projectBrief = updates.projectBrief;
+    }
+
+    await analysis.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Analysis updated successfully.",
+      data: analysis,
+    });
+  } catch (error) {
+    console.error("Failed to update analysis:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to update analysis.",
+    });
+  }
+};
+
+
+export const reanalyzeAnalysisById = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  try {
+    if (!req.userId || !Types.ObjectId.isValid(req.userId)) {
+      res.status(401).json({
+        success: false,
+        message: "Authentication required.",
+      });
+      return;
+    }
+
+    const id = req.params.id;
+
+    if (typeof id !== "string" || !Types.ObjectId.isValid(id)) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid analysis ID.",
+      });
+      return;
+    }
+
+    const analysis = await Analysis.findOne({
+      _id: id,
+      userId: new Types.ObjectId(req.userId),
+    });
+
+    if (!analysis) {
+      res.status(404).json({
+        success: false,
+        message: "Analysis not found.",
+      });
+      return;
+    }
+
+    const aiAnalysis = await analyzeBriefWithGemini(
+      analysis.originalRequest
+    );
+
+    analysis.completenessScore = aiAnalysis.completenessScore;
+    analysis.status = aiAnalysis.status;
+    analysis.confirmedRequirements = aiAnalysis.confirmedRequirements;
+    analysis.unclearRequirements = aiAnalysis.unclearRequirements;
+    analysis.missingInformation = aiAnalysis.missingInformation;
+    analysis.vagueLanguage = aiAnalysis.vagueLanguage;
+    analysis.deliverablesChecklist = aiAnalysis.deliverablesChecklist;
+    analysis.clientQuestions = aiAnalysis.clientQuestions;
+    analysis.projectBrief = aiAnalysis.projectBrief;
+    analysis.highlightedPhrases = aiAnalysis.highlightedPhrases;
+
+    await analysis.save();
+
+    res.status(200).json({
+      success: true,
+      message: "Project analysis refreshed successfully.",
+      data: analysis,
+    });
+  } catch (error) {
+    console.error("Failed to re-analyze project:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to re-analyze project.",
+    });
+  }
+};
