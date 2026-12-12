@@ -170,6 +170,71 @@ highlightedPhrases:
 }
 `;
 
+
+function isRetryableError(error: unknown): boolean {
+  if (!error || typeof error !== "object") {
+    return false;
+  }
+
+  const err = error as {
+    status?: number;
+    code?: string;
+    message?: string;
+    response?: { status?: number };
+  };
+
+  const status = err.status ?? err.response?.status;
+
+  if ([429, 500, 502, 503, 504].includes(Number(status))) {
+    return true;
+  }
+
+  const retryableCodes = [
+    "ECONNRESET",
+    "ETIMEDOUT",
+    "ECONNREFUSED",
+    "EAI_AGAIN",
+    "UND_ERR_CONNECT_TIMEOUT",
+    "UND_ERR_SOCKET",
+  ];
+
+  return (
+    typeof err.code === "string" &&
+    retryableCodes.includes(err.code)
+  );
+}
+
+async function generateContentWithRetry<T>(
+  request: () => Promise<T>
+): Promise<T> {
+  const maxRetries = 3;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await request();
+    } catch (error) {
+      if (
+        attempt === maxRetries ||
+        !isRetryableError(error)
+      ) {
+        throw error;
+      }
+
+      const delay = 1000 * 2 ** attempt +
+        Math.floor(Math.random() * 500);
+
+      console.warn(
+        `Gemini temporary error. Retry ${attempt + 1}/${maxRetries} after ${delay}ms.`
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+
+  throw new Error("Gemini request failed after retries.");
+}
+
+
 export async function analyzeBriefWithGemini(
   briefText: string
 ): Promise<GeminiAnalysisOutput> {
@@ -177,7 +242,8 @@ export async function analyzeBriefWithGemini(
 
   const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
-  const response = await ai.models.generateContent({
+ const response = await generateContentWithRetry(() =>
+  ai.models.generateContent({
     model,
     contents: `${ANALYSIS_INSTRUCTIONS}
 
@@ -187,11 +253,12 @@ ${briefText}
 """
 
 Analyze the project request and return the required JSON.`,
-    config: {
+     config: {
       responseMimeType: "application/json",
       temperature: 0.2,
     },
-  });
+  })
+);
 
   const responseText = response.text;
 
