@@ -148,7 +148,7 @@ export function AnalyzePage() {
                   rows={12}
                   maxLength={MAX_CHARS}
                   placeholder="Paste your client's project request here..."
-                  className="min-h-[260px] resize-y leading-relaxed"
+                  className="min-h-65 resize-y leading-relaxed"
                   {...register('originalRequest')}
                 />
                 {errors.originalRequest && (
