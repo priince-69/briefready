@@ -39,11 +39,16 @@ export const reportService = {
   },
 
   downloadPdfReport(analysis: ProjectAnalysis, options: ReportMetadataOptions = {}): void {
-    const report = generateFeasibilityReportData(analysis, options)
-    const doc = buildFeasibilityPdfDocument(report)
-    doc.save(`${slugifyFileName(analysis.title)}-feasibility-proposal.pdf`)
-  },
+  const report = generateFeasibilityReportData(analysis, options)
+  const doc = buildFeasibilityPdfDocument(report)
 
+  const shortFileName = slugifyFileName(analysis.title)
+    .split('-')
+    .slice(0, 4)
+    .join('-')
+
+  doc.save(`${shortFileName}.pdf`)
+},
   downloadEditableMarkdownReport(analysis: ProjectAnalysis, options: ReportMetadataOptions = {}): void {
     const report = generateFeasibilityReportData(analysis, options)
     const markdown = buildEditableMarkdownReport(report)
