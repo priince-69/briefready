@@ -1,32 +1,43 @@
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { FileDown, FileSpreadsheet, Presentation, RefreshCw } from 'lucide-react'
-import { toast } from 'sonner'
-import { ClientQuestionsSection } from '@/components/analysis/ClientQuestionsSection'
-import { CompletenessScoreCard } from '@/components/analysis/CompletenessScoreCard'
-import { DeliverablesChecklist } from '@/components/analysis/DeliverablesChecklist'
-import { HighlightedRequestPreview } from '@/components/analysis/HighlightedRequestPreview'
-import { RequirementTabs } from '@/components/analysis/RequirementTabs'
-import { VagueLanguageSection } from '@/components/analysis/VagueLanguageSection'
-import { EditableBriefSection } from '@/components/brief/EditableBriefSection'
-import { ProjectStatusBadge } from '@/components/common/StatusBadge'
-import { Badge } from '@/components/ui/Badge'
-import { Button } from '@/components/ui/Button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/Card'
-import { reportService } from '@/services/report.service'
-import { formatDateTime } from '@/utils/formatters'
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  FileDown,
+  FileSpreadsheet,
+  Presentation,
+  RefreshCw,
+} from "lucide-react";
+import { toast } from "sonner";
+import { ClientQuestionsSection } from "@/components/analysis/ClientQuestionsSection";
+import { CompletenessScoreCard } from "@/components/analysis/CompletenessScoreCard";
+import { DeliverablesChecklist } from "@/components/analysis/DeliverablesChecklist";
+import { HighlightedRequestPreview } from "@/components/analysis/HighlightedRequestPreview";
+import { RequirementTabs } from "@/components/analysis/RequirementTabs";
+import { VagueLanguageSection } from "@/components/analysis/VagueLanguageSection";
+import { EditableBriefSection } from "@/components/brief/EditableBriefSection";
+import { ProjectStatusBadge } from "@/components/common/StatusBadge";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/Card";
+import { reportService } from "@/services/report.service";
+import { formatDateTime } from "@/utils/formatters";
 import type {
   DeliverableItem,
   EditableProjectBrief,
   ProjectAnalysis,
-} from '@/types/analysis.types'
+} from "@/types/analysis.types";
 
 interface AnalysisWorkspaceProps {
-  analysis: ProjectAnalysis
-  onUpdateDeliverables: (items: DeliverableItem[]) => Promise<void>
-  onUpdateBrief: (brief: EditableProjectBrief) => Promise<void>
-  onReanalyze?: () => Promise<void>
-  isReanalyzing?: boolean
+  analysis: ProjectAnalysis;
+  onUpdateDeliverables: (items: DeliverableItem[]) => Promise<void>;
+  onUpdateBrief: (brief: EditableProjectBrief) => Promise<void>;
+  onReanalyze?: () => Promise<void>;
+  isReanalyzing?: boolean;
 }
 
 export function AnalysisWorkspace({
@@ -36,27 +47,29 @@ export function AnalysisWorkspace({
   onReanalyze,
   isReanalyzing = false,
 }: AnalysisWorkspaceProps) {
-  const navigate = useNavigate()
-  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false)
+  const navigate = useNavigate();
+  const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
 
   const handleDownloadPdf = async () => {
-    setIsDownloadingPdf(true)
+    setIsDownloadingPdf(true);
     try {
-      await reportService.fetchReportData(analysis._id)
-      reportService.downloadPdfReport(analysis)
-      toast.success('PDF report downloaded')
+      await reportService.fetchReportData(analysis._id);
+      reportService.downloadPdfReport(analysis);
+      toast.success("PDF report downloaded");
     } catch {
-      reportService.downloadPdfReport(analysis)
-      toast.success('PDF report downloaded')
+      reportService.downloadPdfReport(analysis);
+      toast.success("PDF report downloaded");
     } finally {
-      setIsDownloadingPdf(false)
+      setIsDownloadingPdf(false);
     }
-  }
+  };
 
   const handleGeneratePresentation = () => {
-    const payload = reportService.buildPresentationPayload(analysis)
-    navigate(`/presentation/${analysis._id}`, { state: { presentation: payload } })
-  }
+    const payload = reportService.buildPresentationPayload(analysis);
+    navigate(`/presentation/${analysis._id}`, {
+      state: { presentation: payload },
+    });
+  };
 
   return (
     <div className="space-y-6">
@@ -68,11 +81,16 @@ export function AnalysisWorkspace({
               {analysis.title}
             </h1>
             <ProjectStatusBadge status={analysis.status} />
-            {analysis.sourceChannel && <Badge variant="neutral">{analysis.sourceChannel}</Badge>}
+            {analysis.sourceChannel && (
+              <Badge variant="neutral">{analysis.sourceChannel}</Badge>
+            )}
           </div>
           <p className="text-xs text-slate-500">
-            Completeness Score: <strong className="text-[#0F172A]">{analysis.completenessScore}/100</strong> · Last updated{' '}
-            {formatDateTime(analysis.updatedAt)}
+            Completeness Score:{" "}
+            <strong className="text-[#0F172A]">
+              {analysis.completenessScore}/100
+            </strong>{" "}
+            · Last updated {formatDateTime(analysis.updatedAt)}
           </p>
         </div>
 
@@ -105,7 +123,12 @@ export function AnalysisWorkspace({
               Feasibility Proposal
             </Button>
           </Link>
-          <Button type="button" variant="primary" size="md" onClick={handleGeneratePresentation}>
+          <Button
+            type="button"
+            variant="primary"
+            size="md"
+            onClick={handleGeneratePresentation}
+          >
             <Presentation className="h-4 w-4" />
             Generate Presentation
           </Button>
@@ -125,7 +148,8 @@ export function AnalysisWorkspace({
         <CardHeader>
           <CardTitle>Original Client Request</CardTitle>
           <CardDescription>
-            Preserved verbatim with detected confirmed, unclear, and vague phrases highlighted.
+            Preserved verbatim with detected confirmed, unclear, and vague
+            phrases highlighted.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -161,7 +185,11 @@ export function AnalysisWorkspace({
       </div>
 
       {/* F. Editable Project Brief */}
-      <EditableBriefSection brief={analysis.projectBrief} onSaveBrief={onUpdateBrief} />
+      <EditableBriefSection
+        brief={analysis.projectBrief}
+        onSaveBrief={onUpdateBrief}
+        analysisId={analysis._id}
+      />
     </div>
-  )
+  );
 }

@@ -16,7 +16,7 @@ import { analyzeRequestSchema, type AnalyzeRequestFormValues } from '@/schemas/a
 import { extractApiErrorMessage } from '@/services/api'
 import type { ProjectAnalysis } from '@/types/analysis.types'
 
-const MAX_CHARS = 10000
+const MAX_CHARS = 15000
 
 export function AnalyzePage() {
   const { createAnalysis } = useProjects()
@@ -63,10 +63,12 @@ export function AnalyzePage() {
     setCompletedAnalysis(null)
     try {
       // Smooth perceptible progress state while AI processes
-      const [result] = await Promise.all([
-        createAnalysis(values),
-        new Promise((resolve) => setTimeout(resolve, 900)),
-      ])
+ const [result] = await Promise.all([
+  createAnalysis({
+    briefText: values.originalRequest.trim(),
+  }),
+  new Promise((resolve) => setTimeout(resolve, 900)),
+])
       setCompletedAnalysis(result)
       toast.success('Analysis complete! Review highlighted phrases or open the full report.')
     } catch (err) {

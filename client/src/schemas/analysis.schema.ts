@@ -1,14 +1,21 @@
 import { z } from 'zod'
 
 export const analyzeRequestSchema = z.object({
-  title: z.string().trim().max(120, 'Project title must be under 120 characters').optional(),
+  title: z
+    .string()
+    .trim()
+    .max(120, 'Project title must be under 120 characters')
+    .optional(),
+
   originalRequest: z
     .string()
     .trim()
-    .min(15, 'Please paste at least 15 characters from your client request to run an accurate analysis.')
-    .max(10000, 'Request cannot exceed 10,000 characters.'),
+    .min(30, 'Please paste at least 30 characters from your client request.')
+    .max(15000, 'Request cannot exceed 15,000 characters.'),
+
   sourceChannel: z.enum(['WhatsApp', 'Email', 'Slack', 'Direct']).optional(),
 })
+ 
 
 export const contactFormSchema = z.object({
   name: z.string().trim().min(2, 'Please enter your name').max(80),
