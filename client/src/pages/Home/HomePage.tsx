@@ -135,7 +135,7 @@ export function HomePage() {
             <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
               <Link to={primaryCtaTarget} className="w-full sm:w-auto">
                 <Button size="lg" className="w-full sm:w-auto">
-                  Analyze Your First Request
+                  Analyze Your Request
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </Link>
