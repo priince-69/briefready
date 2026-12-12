@@ -1,30 +1,50 @@
-import { INITIAL_MOCK_ANALYSES } from '@/constants/mockData'
-import { runClientFallbackAnalysis } from '@/utils/analyzerEngine'
-import { api, isBackendConfigured, isNetworkOrUnavailableError } from './api'
+
+import { api } from './api'
+
 import type {
   CreateAnalysisPayload,
   ProjectAnalysis,
   UpdateAnalysisPayload,
 } from '@/types/analysis.types'
 
-const ANALYSES_STORAGE_KEY = 'briefready_analyses_v1'
-
-function readLocalAnalyses(): ProjectAnalysis[] {
-  const raw = localStorage.getItem(ANALYSES_STORAGE_KEY)
-  if (!raw) {
-    localStorage.setItem(ANALYSES_STORAGE_KEY, JSON.stringify(INITIAL_MOCK_ANALYSES))
-    return INITIAL_MOCK_ANALYSES
-  }
-  try {
-    const parsed = JSON.parse(raw) as ProjectAnalysis[]
-    return Array.isArray(parsed) ? parsed : INITIAL_MOCK_ANALYSES
-  } catch {
-    return INITIAL_MOCK_ANALYSES
-  }
+export interface ImprovedBrief {
+  projectOverview: string
+  projectObjectives: string
+  confirmedScope: string
+  requiredPages: string
+  features: string
+  technicalRequirements: string
+  timeline: string
+  clientResponsibilities: string
+  developerResponsibilities: string
+  deliverables: string
+  acceptanceCriteria: string
+  pendingClarifications: string
 }
 
-function writeLocalAnalyses(list: ProjectAnalysis[]): void {
-  localStorage.setItem(ANALYSES_STORAGE_KEY, JSON.stringify(list))
+export interface ImprovementResult {
+  analysisId: string
+  version: number
+  improvedBrief: ImprovedBrief
+}
+
+export interface ImprovementHistoryItem {
+  version: number
+  instructions: string
+  improvedBrief: ImprovedBrief
+  createdAt: string
+}
+
+interface ApiResponse<T> {
+  success: boolean
+  message?: string
+  data: T
+}
+
+interface AnalysisListResponse {
+  success: boolean
+  count: number
+  data: ProjectAnalysis[]
 }
 
 function normalizeAnalysis(item: ProjectAnalysis): ProjectAnalysis {
@@ -42,149 +62,93 @@ function normalizeAnalysis(item: ProjectAnalysis): ProjectAnalysis {
 
 export const analysisService = {
   async list(): Promise<ProjectAnalysis[]> {
-    if (isBackendConfigured()) {
-      try {
-        const { data } = await api.get<{ analyses?: ProjectAnalysis[]; data?: ProjectAnalysis[] } | ProjectAnalysis[]>(
-          '/api/analysis'
-        )
-        const list = Array.isArray(data) ? data : data.analyses ?? data.data ?? []
-        return list.map(normalizeAnalysis)
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) throw error
-      }
-    }
-    return readLocalAnalyses().map(normalizeAnalysis)
+    const { data } = await api.get<AnalysisListResponse>(
+      '/api/analysis'
+    )
+
+    return (data.data ?? []).map(normalizeAnalysis)
   },
 
   async getById(id: string): Promise<ProjectAnalysis> {
-    if (isBackendConfigured()) {
-      try {
-        const { data } = await api.get<{ analysis?: ProjectAnalysis; data?: ProjectAnalysis } | ProjectAnalysis>(
-          `/api/analysis/${id}`
-        )
-        const item =
-          'analysis' in data && data.analysis
-            ? data.analysis
-            : 'data' in data && data.data
-              ? data.data
-              : (data as ProjectAnalysis)
-        return normalizeAnalysis(item)
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) throw error
-      }
-    }
+    const { data } = await api.get<ApiResponse<ProjectAnalysis>>(
+      `/api/analysis/${id}`
+    )
 
-    const found = readLocalAnalyses().find((a) => a._id === id)
-    if (!found) {
+    if (!data.data) {
       throw new Error('Project analysis not found.')
     }
-    return normalizeAnalysis(found)
+
+    return normalizeAnalysis(data.data)
   },
 
   async create(payload: CreateAnalysisPayload): Promise<ProjectAnalysis> {
-    if (isBackendConfigured()) {
-      try {
-        const { data } = await api.post<{ analysis?: ProjectAnalysis; data?: ProjectAnalysis } | ProjectAnalysis>(
-          '/api/analysis',
-          payload
-        )
-        const created =
-          'analysis' in data && data.analysis
-            ? data.analysis
-            : 'data' in data && data.data
-              ? data.data
-              : (data as ProjectAnalysis)
-        return normalizeAnalysis(created)
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) throw error
-      }
+    const { data } = await api.post<ApiResponse<ProjectAnalysis>>(
+      '/api/analysis',
+      payload
+    )
+
+    if (!data.data) {
+      throw new Error('Invalid analysis response from server.')
     }
 
-    const analyzed = runClientFallbackAnalysis(payload)
-    const current = readLocalAnalyses()
-    writeLocalAnalyses([analyzed, ...current])
-    return analyzed
+    return normalizeAnalysis(data.data)
   },
 
-  async update(id: string, payload: UpdateAnalysisPayload): Promise<ProjectAnalysis> {
-    if (isBackendConfigured()) {
-      try {
-        const { data } = await api.put<{ analysis?: ProjectAnalysis; data?: ProjectAnalysis } | ProjectAnalysis>(
-          `/api/analysis/${id}`,
-          payload
-        )
-        const updated =
-          'analysis' in data && data.analysis
-            ? data.analysis
-            : 'data' in data && data.data
-              ? data.data
-              : (data as ProjectAnalysis)
-        return normalizeAnalysis(updated)
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) throw error
-      }
+  async update(
+    id: string,
+    payload: UpdateAnalysisPayload
+  ): Promise<ProjectAnalysis> {
+    const { data } = await api.put<ApiResponse<ProjectAnalysis>>(
+      `/api/analysis/${id}`,
+      payload
+    )
+
+    if (!data.data) {
+      throw new Error('Invalid analysis update response from server.')
     }
 
-    const list = readLocalAnalyses()
-    const index = list.findIndex((a) => a._id === id)
-    if (index === -1) {
-      throw new Error('Project analysis not found.')
-    }
-    const updatedItem: ProjectAnalysis = {
-      ...list[index],
-      ...payload,
-      updatedAt: new Date().toISOString(),
-    }
-    list[index] = updatedItem
-    writeLocalAnalyses(list)
-    return normalizeAnalysis(updatedItem)
+    return normalizeAnalysis(data.data)
   },
 
   async reanalyze(id: string): Promise<ProjectAnalysis> {
-    const existing = await this.getById(id)
-    if (isBackendConfigured()) {
-      try {
-        const { data } = await api.post<{ analysis?: ProjectAnalysis } | ProjectAnalysis>(
-          `/api/analysis/${id}/reanalyze`
-        )
-        const item = 'analysis' in data && data.analysis ? data.analysis : (data as ProjectAnalysis)
-        return normalizeAnalysis(item)
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) throw error
-      }
+    const { data } = await api.post<ApiResponse<ProjectAnalysis>>(
+      `/api/analysis/${id}/reanalyze`
+    )
+
+    if (!data.data) {
+      throw new Error('Invalid reanalysis response from server.')
     }
 
-    const fresh = runClientFallbackAnalysis({
-      title: existing.title,
-      originalRequest: existing.originalRequest,
-      sourceChannel: existing.sourceChannel,
-    })
-    const merged: ProjectAnalysis = {
-      ...fresh,
-      _id: existing._id,
-      createdAt: existing.createdAt,
-      updatedAt: new Date().toISOString(),
+    return normalizeAnalysis(data.data)
+  },
+
+  async improve(
+    id: string,
+    instructions: string
+  ): Promise<ImprovementResult> {
+    const { data } = await api.post<ApiResponse<ImprovementResult>>(
+      `/api/analysis/${id}/improve`,
+      { instructions }
+    )
+
+    if (!data.data) {
+      throw new Error('Invalid improvement response from server.')
     }
-    const list = readLocalAnalyses()
-    const idx = list.findIndex((a) => a._id === id)
-    if (idx !== -1) {
-      list[idx] = merged
-      writeLocalAnalyses(list)
-    }
-    return merged
+
+    return data.data
+  },
+
+  async getImprovementHistory(
+    id: string
+  ): Promise<ImprovementHistoryItem[]> {
+    const { data } = await api.get<ApiResponse<ImprovementHistoryItem[]>>(
+      `/api/analysis/${id}/improvements`
+    )
+
+    return data.data ?? []
   },
 
   async remove(id: string): Promise<void> {
-    if (isBackendConfigured()) {
-      try {
-        await api.delete(`/api/analysis/${id}`)
-        return
-      } catch (error) {
-        if (!isNetworkOrUnavailableError(error)) throw error
-      }
-    }
-
-    const list = readLocalAnalyses().filter((a) => a._id !== id)
-    writeLocalAnalyses(list)
+    await api.delete(`/api/analysis/${id}`)
   },
 }

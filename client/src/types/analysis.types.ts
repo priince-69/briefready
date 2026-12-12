@@ -108,11 +108,8 @@ export interface ProjectAnalysis {
   createdAt: string
   updatedAt: string
 }
-
 export interface CreateAnalysisPayload {
-  title?: string
-  originalRequest: string
-  sourceChannel?: 'WhatsApp' | 'Email' | 'Slack' | 'Direct'
+  briefText: string
 }
 
 export interface UpdateAnalysisPayload {

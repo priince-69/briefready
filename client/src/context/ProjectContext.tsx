@@ -1,5 +1,14 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useState,
+  type ReactNode,
+} from 'react'
+
 import { analysisService } from '@/services/analysis.service'
+
 import type {
   CreateAnalysisPayload,
   ProjectAnalysis,
@@ -28,6 +37,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const fetchAnalyses = useCallback(async () => {
     setIsLoading(true)
+
     try {
       const list = await analysisService.list()
       setAnalyses(list)
@@ -39,9 +49,17 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const fetchAnalysisById = useCallback(async (id: string) => {
     setIsLoading(true)
+
     try {
       const item = await analysisService.getById(id)
+
       setActiveAnalysis(item)
+      setAnalyses((prev) =>
+        prev.map((analysis) =>
+          analysis._id === id ? item : analysis
+        )
+      )
+
       return item
     } finally {
       setIsLoading(false)
@@ -50,29 +68,58 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const createAnalysis = useCallback(async (payload: CreateAnalysisPayload) => {
     setIsLoading(true)
+
     try {
       const created = await analysisService.create(payload)
-      setAnalyses((prev) => [created, ...prev])
+
+      setAnalyses((prev) => [
+        created,
+        ...prev.filter((analysis) => analysis._id !== created._id),
+      ])
+
       setActiveAnalysis(created)
+
       return created
     } finally {
       setIsLoading(false)
     }
   }, [])
 
-  const updateAnalysis = useCallback(async (id: string, payload: UpdateAnalysisPayload) => {
+  const updateAnalysis = useCallback(async (
+    id: string,
+    payload: UpdateAnalysisPayload
+  ) => {
     const updated = await analysisService.update(id, payload)
-    setAnalyses((prev) => prev.map((a) => (a._id === id ? updated : a)))
-    setActiveAnalysis((prev) => (prev?._id === id ? updated : prev))
+
+    setAnalyses((prev) =>
+      prev.map((analysis) =>
+        analysis._id === id ? updated : analysis
+      )
+    )
+
+    setActiveAnalysis((prev) =>
+      prev?._id === id ? updated : prev
+    )
+
     return updated
   }, [])
 
   const reanalyzeProject = useCallback(async (id: string) => {
     setIsLoading(true)
+
     try {
       const updated = await analysisService.reanalyze(id)
-      setAnalyses((prev) => prev.map((a) => (a._id === id ? updated : a)))
-      setActiveAnalysis((prev) => (prev?._id === id ? updated : prev))
+
+      setAnalyses((prev) =>
+        prev.map((analysis) =>
+          analysis._id === id ? updated : analysis
+        )
+      )
+
+      setActiveAnalysis((prev) =>
+        prev?._id === id ? updated : prev
+      )
+
       return updated
     } finally {
       setIsLoading(false)
@@ -81,8 +128,14 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
   const deleteAnalysis = useCallback(async (id: string) => {
     await analysisService.remove(id)
-    setAnalyses((prev) => prev.filter((a) => a._id !== id))
-    setActiveAnalysis((prev) => (prev?._id === id ? null : prev))
+
+    setAnalyses((prev) =>
+      prev.filter((analysis) => analysis._id !== id)
+    )
+
+    setActiveAnalysis((prev) =>
+      prev?._id === id ? null : prev
+    )
   }, [])
 
   return (
@@ -107,8 +160,10 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
 
 export function useProjects(): ProjectContextValue {
   const ctx = useContext(ProjectContext)
+
   if (!ctx) {
     throw new Error('useProjects must be used within a ProjectProvider')
   }
+
   return ctx
 }
